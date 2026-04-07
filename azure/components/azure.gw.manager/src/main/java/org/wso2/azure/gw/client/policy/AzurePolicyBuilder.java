@@ -18,6 +18,8 @@
 
 package org.wso2.azure.gw.client.policy;
 
+import org.apache.commons.logging.Log;
+import org.apache.commons.logging.LogFactory;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 import org.wso2.azure.gw.client.AzureConstants;
@@ -27,6 +29,7 @@ import org.wso2.carbon.apimgt.api.APIManagementException;
 import java.io.StringWriter;
 import java.util.ArrayList;
 import java.util.List;
+import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.transform.OutputKeys;
 import javax.xml.transform.Transformer;
@@ -44,6 +47,8 @@ public class AzurePolicyBuilder {
     private List<AzurePolicy> inboundPolicies;
     private List<AzurePolicy> outboundPolicies;
     private List<AzurePolicy> onErrorPolicies;
+
+    private static final Log log = LogFactory.getLog(AzurePolicyBuilder.class);
 
     protected AzurePolicyBuilder(DocumentBuilder documentBuilder, Element basePolicyRoot) {
         this.documentBuilder = documentBuilder;
@@ -117,10 +122,13 @@ public class AzurePolicyBuilder {
 
         try {
             TransformerFactory transformerFactory = TransformerFactory.newInstance();
+            secureTransformerFactory(transformerFactory);
+
             Transformer transformer = transformerFactory.newTransformer();
             transformer.setOutputProperty(OutputKeys.INDENT, "yes");
             transformer.setOutputProperty(OutputKeys.OMIT_XML_DECLARATION, "yes");
             transformer.setOutputProperty("{http://xml.apache.org/xslt}indent-amount", "2");
+
             StringWriter stringWriter = new StringWriter();
             transformer.transform(new DOMSource(basePolicyRoot), new StreamResult(stringWriter));
             return stringWriter.toString();
@@ -128,6 +136,28 @@ public class AzurePolicyBuilder {
             throw new APIManagementException("Error configuring transformer for policy", e);
         } catch (Exception e) {
             throw new APIManagementException("Error transforming policy to string", e);
+        }
+    }
+
+    private void secureTransformerFactory(TransformerFactory transformerFactory)
+            throws TransformerConfigurationException {
+
+        transformerFactory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+
+        try {
+            transformerFactory.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+        } catch (IllegalArgumentException e) {
+            if (log.isDebugEnabled()) {
+                log.debug("TransformerFactory does not support ACCESS_EXTERNAL_DTD.", e);
+            }
+        }
+
+        try {
+            transformerFactory.setAttribute(XMLConstants.ACCESS_EXTERNAL_STYLESHEET, "");
+        } catch (IllegalArgumentException e) {
+            if (log.isDebugEnabled()) {
+                log.debug("TransformerFactory does not support ACCESS_EXTERNAL_STYLESHEET.", e);
+            }
         }
     }
 }

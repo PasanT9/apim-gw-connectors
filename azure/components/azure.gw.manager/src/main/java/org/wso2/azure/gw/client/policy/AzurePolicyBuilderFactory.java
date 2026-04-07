@@ -26,13 +26,13 @@ import org.wso2.azure.gw.client.AzureConstants;
 import org.wso2.azure.gw.client.AzureGatewayConfiguration;
 import org.wso2.carbon.apimgt.api.APIManagementException;
 import org.xml.sax.SAXException;
+
 import java.io.IOException;
 import java.io.InputStream;
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
-
 
 /**
  * This class manages the Azure API Management policies, specifically the base policy.
@@ -45,23 +45,34 @@ public class AzurePolicyBuilderFactory {
     private final Element basePolicyRoot;
 
     public AzurePolicyBuilderFactory() throws APIManagementException {
+
         DocumentBuilderFactory documentBuilderFactory = DocumentBuilderFactory.newInstance();
         documentBuilderFactory.setNamespaceAware(false);
         documentBuilderFactory.setIgnoringComments(false);
         documentBuilderFactory.setCoalescing(true);
-        documentBuilderFactory.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
-        documentBuilderFactory.setAttribute(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
-        try {
-            documentBuilderFactory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-        } catch (ParserConfigurationException e) {
-            if (log.isDebugEnabled()) {
-                log.debug("Disabling doctype declaration feature is not supported by the XML parser.", e);
-            }
-        }
+        documentBuilderFactory.setXIncludeAware(false);
+        documentBuilderFactory.setExpandEntityReferences(false);
+
+        setRequiredXmlAttribute(documentBuilderFactory, XMLConstants.ACCESS_EXTERNAL_DTD, "",
+                "Failed to block external DTD access in XML parser.");
+        setRequiredXmlAttribute(documentBuilderFactory, XMLConstants.ACCESS_EXTERNAL_SCHEMA, "",
+                "Failed to block external schema access in XML parser.");
+        setRequiredXmlFeature(documentBuilderFactory, "http://apache.org/xml/features/disallow-doctype-decl",
+                true, "Failed to disable DOCTYPE declarations in XML parser.");
+        setRequiredXmlFeature(documentBuilderFactory, "http://xml.org/sax/features/external-general-entities",
+                false, "Failed to disable external general entities in XML parser.");
+        setRequiredXmlFeature(documentBuilderFactory, "http://xml.org/sax/features/external-parameter-entities",
+                false, "Failed to disable external parameter entities in XML parser.");
+        setRequiredXmlFeature(documentBuilderFactory, "http://apache.org/xml/features/nonvalidating/load-external-dtd",
+                false, "Failed to disable loading of external DTDs in XML parser.");
+
+        setOptionalXmlFeature(documentBuilderFactory, XMLConstants.FEATURE_SECURE_PROCESSING,
+                true, "Failed to enable secure XML processing feature.");
+
         try {
             documentBuilder = documentBuilderFactory.newDocumentBuilder();
         } catch (Exception e) {
-            throw new APIManagementException("Error creating DocumentBuilder", e);
+            throw new APIManagementException("Error creating secure DocumentBuilder", e);
         }
 
         Document basePolicyDocument = null;
@@ -80,6 +91,37 @@ public class AzurePolicyBuilderFactory {
     }
 
     public AzurePolicyBuilder newPolicyBuilder() {
+
         return new AzurePolicyBuilder(documentBuilder, (Element) basePolicyRoot.cloneNode(true));
+    }
+
+    private void setRequiredXmlFeature(DocumentBuilderFactory factory, String feature, boolean value,
+                                       String errorMessage) throws APIManagementException {
+
+        try {
+            factory.setFeature(feature, value);
+        } catch (ParserConfigurationException e) {
+            throw new APIManagementException(errorMessage, e);
+        }
+    }
+
+    private void setOptionalXmlFeature(DocumentBuilderFactory factory, String feature, boolean value,
+                                       String warningMessage) {
+
+        try {
+            factory.setFeature(feature, value);
+        } catch (ParserConfigurationException e) {
+            log.warn(warningMessage, e);
+        }
+    }
+
+    private void setRequiredXmlAttribute(DocumentBuilderFactory factory, String attribute, String value,
+                                         String errorMessage) throws APIManagementException {
+
+        try {
+            factory.setAttribute(attribute, value);
+        } catch (IllegalArgumentException e) {
+            throw new APIManagementException(errorMessage, e);
+        }
     }
 }
